@@ -71,25 +71,34 @@ class Thermostat(ClimateEntity):
 
     @property
     def available(self):
-        """Return True when the gateway is reachable."""
+        """Return True when the gateway is reachable and reports this unit."""
         gw = self._hass.data.get('ga014')
-        return bool(gw and gw.available)
+        return bool(gw and gw.available and self._id in gw._status)
 
     def update(self):
         if time.time()-self.time_start<10:
             return;
-        status=self._hass.data['ga014']._status[self._id]
-        # _LOGGER.error(self._name)
-        self._room_temp=float(status['room_temp'])
-        self._set_temp=float(status['cool_temp_set'])
-        self._run_mode=int(status['run_mode'])
-        self.set_hvac_action()
-        self._swing=int(status['is_swing'])
-        self._aux=(int(status['is_elec_heat'])>0)
-        if int(status['is_auto_fan'])!=0:
-            self._fan_speed=8
-        else:
-            self._fan_speed=int(status['fan_speed'])
+        gw = self._hass.data.get('ga014')
+        if gw is None:
+            return
+        status = gw._status.get(self._id)
+        # The gateway (or this indoor unit) may be temporarily unreachable.
+        if not status:
+            return
+        try:
+            # _LOGGER.error(self._name)
+            self._room_temp=float(status['room_temp'])
+            self._set_temp=float(status['cool_temp_set'])
+            self._run_mode=int(status['run_mode'])
+            self.set_hvac_action()
+            self._swing=int(status['is_swing'])
+            self._aux=(int(status['is_elec_heat'])>0)
+            if int(status['is_auto_fan'])!=0:
+                self._fan_speed=8
+            else:
+                self._fan_speed=int(status['fan_speed'])
+        except (KeyError, TypeError, ValueError) as err:
+            _LOGGER.debug('GA014: incomplete status for unit %s: %s', self._id, err)
 
     @property
     def name(self):
